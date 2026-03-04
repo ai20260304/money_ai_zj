@@ -1,0 +1,111 @@
+:root {
+  --bg: #f4f7fb;
+  --panel: #ffffff;
+  --line: #d6dde8;
+  --text: #101828;
+  --muted: #516173;
+  --brand: #c43221;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: var(--text);
+  background:
+    radial-gradient(circle at 90% -10%, #ffebcf 0%, transparent 38%),
+    linear-gradient(135deg, #eef5ff 0%, #fefefe 100%);
+}
+
+#app {
+  min-height: 100vh;
+}
+
+.page {
+  padding: 22px;
+  display: grid;
+  gap: 18px;
+}
+
+.header {
+  padding: 18px 22px;
+  border-radius: 14px;
+  border: 1px solid #eedfcc;
+  background: linear-gradient(100deg, #fffdf9 0%, #fff3de 100%);
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 28px;
+  color: #31200d;
+}
+
+.header p {
+  margin: 8px 0 0;
+  color: #664d34;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(720px, 1.7fr) minmax(340px, 1fr);
+  gap: 18px;
+}
+
+.panel {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.panel-title {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.mono {
+  font-family: "Consolas", "Courier New", monospace;
+}
+
+.log-box {
+  height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  background: #f8fafc;
+  color: #233041;
+}
+
+.script-box {
+  white-space: pre-wrap;
+  line-height: 1.65;
+  background: #fbfdff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  min-height: 160px;
+}
+
+.subtle {
+  color: var(--muted);
+}
+
+@media (max-width: 1200px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+

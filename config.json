@@ -1,0 +1,28 @@
+{
+  "schedule_times": [
+    "09:00",
+    "11:30",
+    "15:00"
+  ],
+  "output_dir": "output",
+  "prompt_template": "你是A股财经编辑。请基于给定热点，写一段适合头条发布的中文快讯。要求：\n1) 产出500字以内，建议300-500字。\n2) 信息准确、避免夸张、语气专业。\n3) 明确指出资金关注方向和潜在风险。\n4) 仅返回JSON：{\"title\":\"\",\"script\":\"\",\"image_caption\":\"\"}。\n",
+  "model": {
+    "base_url": "https://api.openai.com/v1",
+    "api_key": "",
+    "model": "gpt-4o-mini",
+    "temperature": 0.6,
+    "timeout_sec": 60
+  },
+  "fetch": {
+    "top_n": 12
+  },
+  "image": {
+    "width": 1080,
+    "height": 1440,
+    "title_color": "#111111",
+    "text_color": "#1d1d1f",
+    "accent_color": "#d93a1d",
+    "background_top": "#fff8e8",
+    "background_bottom": "#f5f7fa"
+  }
+}
