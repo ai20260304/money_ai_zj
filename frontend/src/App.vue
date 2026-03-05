@@ -1,22 +1,31 @@
 <template>
   <div class="page">
+    <div class="bg-grid"></div>
     <header class="header">
-      <h1>股市热点自动生成系统</h1>
-      <p>
-        本地 Web UI（Vue + Ant Design Vue） | 定时执行：
+      <div class="header-kicker">MARKET INTELLIGENCE CONSOLE</div>
+      <h1>通用资讯热点自动生成系统</h1>
+      <p>本地 Web UI（Vue + Ant Design Vue）</p>
+      <div class="header-strip">
+        <span>定时执行</span>
         <span class="mono">{{ status.schedule_times?.join(", ") || "未配置" }}</span>
-      </p>
+      </div>
     </header>
 
     <div class="grid">
       <section class="panel">
         <h2 class="panel-title">参数配置</h2>
         <div class="toolbar">
-          <a-button type="primary" :loading="saving" @click="saveConfig">保存配置</a-button>
-          <a-button type="primary" danger :loading="running" @click="runNow">立即生成</a-button>
-          <a-button :loading="switchingScheduler" @click="startScheduler">启动定时</a-button>
-          <a-button :loading="switchingScheduler" @click="stopScheduler">停止定时</a-button>
-          <a-button @click="refreshAll">刷新状态</a-button>
+          <a-select
+            v-model:value="config.manual_category"
+            :options="categoryOptions"
+            class="category-select"
+            placeholder="选择类目"
+          />
+          <a-button class="action-btn glow" type="primary" :loading="saving" @click="saveConfig">保存配置</a-button>
+          <a-button class="action-btn danger" type="primary" danger :loading="running" @click="runNow">立即生成</a-button>
+          <a-button class="action-btn" :loading="switchingScheduler" @click="startScheduler">启动定时</a-button>
+          <a-button class="action-btn" :loading="switchingScheduler" @click="stopScheduler">停止定时</a-button>
+          <a-button class="action-btn" @click="refreshAll">刷新状态</a-button>
         </div>
 
         <a-form layout="vertical">
@@ -69,6 +78,28 @@
             </a-col>
           </a-row>
 
+          <a-row :gutter="12">
+            <a-col :span="16">
+              <a-form-item label="启用类目（用于定时任务）">
+                <a-select
+                  v-model:value="config.categories_enabled"
+                  :options="categoryOptions"
+                  mode="multiple"
+                  placeholder="请选择启用类目"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="8">
+              <a-form-item label="手动生成默认类目">
+                <a-select
+                  v-model:value="config.manual_category"
+                  :options="categoryOptions"
+                  placeholder="请选择默认类目"
+                />
+              </a-form-item>
+            </a-col>
+          </a-row>
+
           <a-form-item label="系统提示词（文章要求：500字以内）">
             <a-textarea v-model:value="config.prompt_template" :rows="6" />
           </a-form-item>
@@ -77,34 +108,38 @@
 
       <section class="panel">
         <h2 class="panel-title">状态与结果</h2>
-        <p>
-          定时器状态：
-          <a-tag :color="status.scheduler_running ? 'green' : 'default'">
-            {{ status.scheduler_running ? "运行中" : "已停止" }}
-          </a-tag>
-        </p>
-        <p>
-          当前任务：
-          <a-tag :color="status.task_running ? 'orange' : 'blue'">
-            {{ status.task_running ? "执行中" : "空闲" }}
-          </a-tag>
-        </p>
-        <div v-if="latestResult">
+        <div class="status-grid">
+          <div class="status-card">
+            <div class="status-label">定时器状态</div>
+            <a-tag :color="status.scheduler_running ? 'green' : 'default'">
+              {{ status.scheduler_running ? "运行中" : "已停止" }}
+            </a-tag>
+          </div>
+          <div class="status-card">
+            <div class="status-label">当前任务</div>
+            <a-tag :color="status.task_running ? 'orange' : 'blue'">
+              {{ status.task_running ? "执行中" : "空闲" }}
+            </a-tag>
+          </div>
+        </div>
+        <div v-if="currentResult">
           <a-divider />
-          <p><b>标题：</b>{{ latestResult.title }}</p>
+          <p class="title-line"><b>标题：</b>{{ currentResult.title }}</p>
           <p class="subtle">
-            触发：{{ latestResult.trigger }} |
-            时间：{{ latestResult.timestamp }}
+            类目：{{ currentResult.category_label }} |
+            触发：{{ currentResult.trigger }} |
+            时间：{{ currentResult.timestamp }}
           </p>
           <p class="subtle">
             字数：{{ scriptLength }}
             <span v-if="scriptLength > 500" style="color: #cf1322">(超过500字)</span>
           </p>
-          <div class="script-box">{{ latestResult.script }}</div>
-          <p class="subtle">配图文案：{{ latestResult.image_caption }}</p>
-          <p class="mono subtle">TXT: {{ latestResult.text_path }}</p>
-          <p class="mono subtle">JSON: {{ latestResult.json_path }}</p>
-          <p class="mono subtle">PNG: {{ latestResult.image_path || "未生成" }}</p>
+          <div class="script-box">{{ currentResult.script }}</div>
+          <p class="subtle">标签：{{ (currentResult.tags || []).join(" ") }}</p>
+          <p class="subtle">配图文案：{{ currentResult.image_caption }}</p>
+          <p class="mono subtle">TXT: {{ currentResult.text_path }}</p>
+          <p class="mono subtle">JSON: {{ currentResult.json_path }}</p>
+          <p class="mono subtle">PNG: {{ currentResult.image_path || "未生成" }}</p>
           <a-image
             v-if="imagePreviewUrl"
             :src="imagePreviewUrl"
@@ -135,14 +170,16 @@ const api = axios.create({
 
 const config = reactive({
   schedule_times: ["09:00", "11:30", "15:00"],
+  categories_enabled: ["stock", "sports", "ai", "webnovel"],
+  manual_category: "stock",
   output_dir: "output",
   prompt_template: "",
   model: {
-    base_url: "https://api.openai.com/v1",
+    base_url: "https://open.bigmodel.cn/api/paas/v4",
     api_key: "",
-    model: "gpt-4o-mini",
+    model: "glm-4-plus",
     temperature: 0.6,
-    timeout_sec: 60
+    timeout_sec: 90
   },
   fetch: {
     top_n: 12
@@ -159,20 +196,30 @@ const config = reactive({
 });
 
 const scheduleText = ref("09:00,11:30,15:00");
+const categoryOptions = ref([]);
 const status = reactive({
   scheduler_running: false,
   task_running: false,
-  schedule_times: []
+  schedule_times: [],
+  categories_enabled: [],
+  manual_category: "stock"
 });
 const logs = ref([]);
 const latestResult = ref(null);
+const latestResults = ref({});
 const saving = ref(false);
 const running = ref(false);
 const switchingScheduler = ref(false);
 
-const scriptLength = computed(() => (latestResult.value?.script || "").length);
+const currentResult = computed(() => {
+  const current = latestResults.value?.[config.manual_category];
+  if (current) return current;
+  return latestResult.value;
+});
+
+const scriptLength = computed(() => (currentResult.value?.script || "").length);
 const imagePreviewUrl = computed(() => {
-  const imagePath = latestResult.value?.image_path || "";
+  const imagePath = currentResult.value?.image_path || "";
   if (!imagePath) return "";
   const chunks = imagePath.replaceAll("\\", "/").split("/");
   const filename = chunks[chunks.length - 1] || "";
@@ -183,6 +230,8 @@ let pollTimer = null;
 
 function assignConfig(nextConfig) {
   config.schedule_times = nextConfig.schedule_times || [];
+  config.categories_enabled = nextConfig.categories_enabled || [];
+  config.manual_category = nextConfig.manual_category || "stock";
   config.output_dir = nextConfig.output_dir || "output";
   config.prompt_template = nextConfig.prompt_template || "";
   config.model = { ...config.model, ...(nextConfig.model || {}) };
@@ -204,12 +253,20 @@ async function loadConfig() {
   assignConfig(data);
 }
 
+async function loadCategories() {
+  const { data } = await api.get("/categories");
+  categoryOptions.value = data.items || [];
+}
+
 async function loadStatus() {
   const { data } = await api.get("/status");
   status.scheduler_running = data.scheduler_running;
   status.task_running = data.task_running;
   status.schedule_times = data.schedule_times || [];
+  status.categories_enabled = data.categories_enabled || [];
+  status.manual_category = data.manual_category || "stock";
   latestResult.value = data.latest_result || null;
+  latestResults.value = data.latest_results || {};
 }
 
 async function loadLogs() {
@@ -219,7 +276,7 @@ async function loadLogs() {
 
 async function refreshAll() {
   try {
-    await Promise.all([loadConfig(), loadStatus(), loadLogs()]);
+    await Promise.all([loadCategories(), loadConfig(), loadStatus(), loadLogs()]);
   } catch (err) {
     message.error(err?.response?.data?.detail || err.message || "刷新失败");
   }
@@ -230,6 +287,13 @@ async function saveConfig() {
   if (times.length === 0) {
     message.error("请至少填写一个执行时间");
     return false;
+  }
+  if (!config.categories_enabled?.length) {
+    message.error("请至少启用一个类目");
+    return false;
+  }
+  if (!config.categories_enabled.includes(config.manual_category)) {
+    config.manual_category = config.categories_enabled[0];
   }
   saving.value = true;
   try {
@@ -256,8 +320,11 @@ async function runNow() {
   try {
     const ok = await saveConfig();
     if (!ok) return;
-    const { data } = await api.post("/run-now");
+    const { data } = await api.post("/run-now", null, {
+      params: { category: config.manual_category }
+    });
     latestResult.value = data;
+    latestResults.value = { ...latestResults.value, [data.category]: data };
     message.success("生成完成");
     await loadStatus();
     await loadLogs();

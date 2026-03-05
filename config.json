@@ -4,14 +4,21 @@
     "11:30",
     "15:00"
   ],
+  "categories_enabled": [
+    "stock",
+    "sports",
+    "ai",
+    "webnovel"
+  ],
+  "manual_category": "stock",
   "output_dir": "output",
-  "prompt_template": "你是A股财经编辑。请基于给定热点，写一段适合头条发布的中文快讯。要求：\n1) 产出500字以内，建议300-500字。\n2) 信息准确、避免夸张、语气专业。\n3) 明确指出资金关注方向和潜在风险。\n4) 仅返回JSON：{\"title\":\"\",\"script\":\"\",\"image_caption\":\"\"}。\n",
+  "prompt_template": "你是全媒体资讯编辑。你会收到类目（股市/体育/AI热点/最热网文）、时段标签和热点数据。请据此生成可直接发布的图文文章。要求：\n1) 输出结构固定为：标题版、正文、标签（程序侧分别写入 title/script/tags）。\n2) 正文500字以内，突出“重要资讯”，信息密度高。\n3) 内容结构清晰，至少覆盖：核心事件、市场影响、风险提示。\n4) 语言专业克制，不使用夸张词，不给确定性收益承诺。\n5) 股市早盘（9:00前）标题格式参考“MM.DD 早盘｜...”，正文偏策略提示，标签示例：#A股 #早盘策略 #今日股市 #两会行情。\n6) 仅返回JSON：{\"title\":\"\",\"script\":\"\",\"tags\":[\"#标签1\"],\"image_caption\":\"\"}。\n",
   "model": {
-    "base_url": "https://api.openai.com/v1",
+    "base_url": "https://open.bigmodel.cn/api/paas/v4",
     "api_key": "",
-    "model": "gpt-4o-mini",
+    "model": "glm-4-plus",
     "temperature": 0.6,
-    "timeout_sec": 60
+    "timeout_sec": 90
   },
   "fetch": {
     "top_n": 12

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Any
 
@@ -99,3 +101,81 @@ class EastmoneyHotspotFetcher:
         except (TypeError, ValueError):
             return 0.0
 
+
+class GoogleNewsRssFetcher:
+    BASE_URL = "https://news.google.com/rss/search"
+
+    def __init__(self, timeout_sec: int = 12) -> None:
+        self.timeout_sec = timeout_sec
+        self.session = requests.Session()
+        self.session.headers.update(
+            {
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/122.0.0.0 Safari/537.36"
+                )
+            }
+        )
+
+    def fetch(self, query: str, source_name: str, limit: int = 12) -> list[Hotspot]:
+        params = {
+            "q": query,
+            "hl": "zh-CN",
+            "gl": "CN",
+            "ceid": "CN:zh-Hans",
+        }
+        response = self.session.get(self.BASE_URL, params=params, timeout=self.timeout_sec)
+        response.raise_for_status()
+        root = ET.fromstring(response.text)
+        items = root.findall(".//item")
+        results: list[Hotspot] = []
+        for item in items:
+            title = (item.findtext("title") or "").strip()
+            if not title:
+                continue
+            raw_desc = (item.findtext("description") or "").strip()
+            link = (item.findtext("link") or "").strip()
+            desc = self._clean_text(raw_desc)
+            if not desc:
+                desc = f"{title}，持续关注事件进展与舆情变化。"
+            results.append(
+                Hotspot(
+                    title=title,
+                    summary=desc,
+                    source=source_name,
+                    url=link,
+                )
+            )
+            if len(results) >= limit:
+                break
+        if not results:
+            raise RuntimeError(f"未获取到{source_name}热点数据")
+        return results
+
+    @staticmethod
+    def _clean_text(value: str) -> str:
+        value = re.sub(r"<[^>]+>", "", value)
+        value = re.sub(r"\s+", " ", value).strip()
+        return value
+
+
+def fetch_hotspots_by_category(category: str, limit: int = 12, timeout_sec: int = 12) -> list[Hotspot]:
+    category = category.strip().lower()
+    if category == "stock":
+        return EastmoneyHotspotFetcher(timeout_sec=timeout_sec).fetch(limit=limit)
+
+    query_map = {
+        "sports": ("体育 热点 赛事", "Google体育资讯"),
+        "ai": ("人工智能 大模型 热点", "GoogleAI资讯"),
+        "webnovel": ("网文 小说 热门", "Google网文资讯"),
+    }
+    if category not in query_map:
+        raise ValueError(f"不支持的类目: {category}")
+
+    query, source = query_map[category]
+    return GoogleNewsRssFetcher(timeout_sec=timeout_sec).fetch(
+        query=query,
+        source_name=source,
+        limit=limit,
+    )

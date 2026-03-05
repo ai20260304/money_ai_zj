@@ -6,8 +6,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+from .categories import get_category_label, normalize_category
 from .config import AppConfig
-from .fetcher import EastmoneyHotspotFetcher, Hotspot
+from .fetcher import Hotspot, fetch_hotspots_by_category
 from .generator import GeneratedPost, generate_post
 from .image_renderer import RenderResult, render_post_image
 from .model_client import ChatRequest, OpenAICompatibleClient
@@ -20,6 +21,8 @@ Logger = Callable[[str], None]
 class RunResult:
     timestamp: datetime
     trigger: str
+    category: str
+    category_label: str
     post: GeneratedPost
     hotspots: list[Hotspot]
     text_path: Path
@@ -34,15 +37,19 @@ class TaskRunner:
         self.workspace = workspace
         self.logger = logger
 
-    def run(self, trigger: str) -> RunResult:
+    def run(self, trigger: str, category: str = "stock") -> RunResult:
+        category = normalize_category(category)
+        category_label = get_category_label(category)
         now = datetime.now()
-        self.logger(f"[{now.strftime('%H:%M:%S')}] 任务开始，触发方式: {trigger}")
+        self.logger(f"[{now.strftime('%H:%M:%S')}] 任务开始，类目: {category_label}，触发方式: {trigger}")
 
-        hotspots = self._fetch_hotspots()
+        hotspots = self._fetch_hotspots(category)
         model_client = self._create_model_client()
         post = generate_post(
             hotspots=hotspots,
             now=now,
+            trigger=trigger,
+            category=category,
             prompt_template=self.config.prompt_template,
             model_client=model_client,
         )
@@ -50,12 +57,18 @@ class TaskRunner:
         out_dir = (self.workspace / self.config.output_dir).resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         stamp = now.strftime("%Y%m%d_%H%M%S")
-        text_path = out_dir / f"{stamp}_headline.txt"
-        json_path = out_dir / f"{stamp}_headline.json"
-        image_path = out_dir / f"{stamp}_headline.png"
+        text_path = out_dir / f"{stamp}_{category}_headline.txt"
+        json_path = out_dir / f"{stamp}_{category}_headline.json"
+        image_path = out_dir / f"{stamp}_{category}_headline.png"
 
         text_path.write_text(
-            f"{post.title}\n\n{post.script}\n\n配图文案：{post.image_caption}\n",
+            "标题版：\n"
+            f"{post.title}\n\n"
+            "正文：\n"
+            f"{post.script}\n\n"
+            "标签：\n"
+            f"{' '.join(post.tags)}\n\n"
+            f"配图文案：{post.image_caption}\n",
             encoding="utf-8",
         )
         json_path.write_text(
@@ -63,8 +76,11 @@ class TaskRunner:
                 {
                     "timestamp": now.isoformat(),
                     "trigger": trigger,
+                    "category": category,
+                    "category_label": category_label,
                     "title": post.title,
                     "script": post.script,
+                    "tags": post.tags,
                     "image_caption": post.image_caption,
                     "hotspots": [h.__dict__ for h in hotspots],
                 },
@@ -89,6 +105,8 @@ class TaskRunner:
         return RunResult(
             timestamp=now,
             trigger=trigger,
+            category=category,
+            category_label=category_label,
             post=post,
             hotspots=hotspots,
             text_path=text_path,
@@ -97,17 +115,21 @@ class TaskRunner:
             image_error=render_result.error,
         )
 
-    def _fetch_hotspots(self) -> list[Hotspot]:
+    def _fetch_hotspots(self, category: str) -> list[Hotspot]:
+        category_label = get_category_label(category)
         try:
-            fetcher = EastmoneyHotspotFetcher(timeout_sec=12)
-            hotspots = fetcher.fetch(limit=self.config.fetch.top_n)
-            self.logger(f"[{datetime.now().strftime('%H:%M:%S')}] 已抓取热点数量: {len(hotspots)}")
+            hotspots = fetch_hotspots_by_category(
+                category=category,
+                limit=self.config.fetch.top_n,
+                timeout_sec=12,
+            )
+            self.logger(f"[{datetime.now().strftime('%H:%M:%S')}] {category_label}已抓取热点数量: {len(hotspots)}")
             return hotspots
         except Exception as exc:
-            self.logger(f"[{datetime.now().strftime('%H:%M:%S')}] 实时抓取失败，使用降级文案: {exc}")
+            self.logger(f"[{datetime.now().strftime('%H:%M:%S')}] {category_label}实时抓取失败，使用降级文案: {exc}")
             return [
                 Hotspot(
-                    title="盘面数据暂不可用",
+                    title=f"{category_label}热点暂不可用",
                     summary="网络异常或数据接口限流，建议稍后重试并核对本地网络。",
                     source="系统降级",
                 )
@@ -125,4 +147,3 @@ class TaskRunner:
             timeout_sec=self.config.model.timeout_sec,
         )
         return OpenAICompatibleClient(req)
-

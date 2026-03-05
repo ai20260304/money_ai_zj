@@ -8,11 +8,14 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from core.categories import CATEGORY_LABELS
 from .service import HotspotService
 
 
 class AppConfigBody(BaseModel):
     schedule_times: list[str]
+    categories_enabled: list[str]
+    manual_category: str
     output_dir: str
     prompt_template: str
     model: dict[str, Any]
@@ -21,14 +24,19 @@ class AppConfigBody(BaseModel):
 
 
 def create_app(workspace: Path | None = None) -> FastAPI:
-    app = FastAPI(title="Stock Hotspot Web API", version="1.0.0")
+    app = FastAPI(title="Universal Hotspot Web API", version="1.1.0")
     root = workspace or Path.cwd()
     service = HotspotService(root)
     app.state.service = service
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+        allow_origins=[
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:5174",
+            "http://127.0.0.1:5174",
+        ],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -38,6 +46,15 @@ def create_app(workspace: Path | None = None) -> FastAPI:
     def get_config() -> dict[str, Any]:
         return service.get_config()
 
+    @app.get("/api/categories")
+    def categories() -> dict[str, Any]:
+        return {
+            "items": [
+                {"value": key, "label": label}
+                for key, label in CATEGORY_LABELS.items()
+            ]
+        }
+
     @app.put("/api/config")
     def put_config(body: AppConfigBody) -> dict[str, Any]:
         try:
@@ -46,9 +63,9 @@ def create_app(workspace: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/run-now")
-    def run_now() -> dict[str, Any]:
+    def run_now(category: str | None = Query(default=None)) -> dict[str, Any]:
         try:
-            return service.run_now()
+            return service.run_now(category=category)
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except Exception as exc:

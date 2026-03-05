@@ -5,24 +5,29 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .categories import DEFAULT_CATEGORIES, normalize_categories, normalize_category
+
 
 DEFAULT_PROMPT = (
-    "你是A股财经编辑。请基于给定热点，写一段适合头条发布的中文快讯。"
+    "你是全媒体资讯编辑。你会收到类目（股市/体育/AI热点/最热网文）、时段标签和热点数据。"
+    "请据此生成可直接发布的图文文章。"
     "要求：\n"
-    "1) 产出500字以内，建议300-500字。\n"
-    "2) 信息准确、避免夸张、语气专业。\n"
-    "3) 明确指出资金关注方向和潜在风险。\n"
-    "4) 仅返回JSON：{\"title\":\"\",\"script\":\"\",\"image_caption\":\"\"}。\n"
+    "1) 输出结构固定为：标题版、正文、标签（程序侧分别写入 title/script/tags）。\n"
+    "2) 正文500字以内，突出“重要资讯”，信息密度高。\n"
+    "3) 内容结构清晰，至少覆盖：核心事件、市场影响、风险提示。\n"
+    "4) 语言专业克制，不使用夸张词，不给确定性收益承诺。\n"
+    "5) 股市早盘（9:00前）标题格式参考“MM.DD 早盘｜...”，正文偏策略提示，标签示例：#A股 #早盘策略 #今日股市 #两会行情。\n"
+    "6) 仅返回JSON：{\"title\":\"\",\"script\":\"\",\"tags\":[\"#标签1\"],\"image_caption\":\"\"}。\n"
 )
 
 
 @dataclass
 class ModelConfig:
-    base_url: str = "https://api.openai.com/v1"
+    base_url: str = "https://open.bigmodel.cn/api/paas/v4"
     api_key: str = ""
-    model: str = "gpt-4o-mini"
+    model: str = "glm-4-plus"
     temperature: float = 0.6
-    timeout_sec: int = 60
+    timeout_sec: int = 90
 
 
 @dataclass
@@ -44,6 +49,8 @@ class ImageConfig:
 @dataclass
 class AppConfig:
     schedule_times: list[str] = field(default_factory=lambda: ["09:00", "11:30", "15:00"])
+    categories_enabled: list[str] = field(default_factory=lambda: DEFAULT_CATEGORIES.copy())
+    manual_category: str = "stock"
     output_dir: str = "output"
     prompt_template: str = DEFAULT_PROMPT
     model: ModelConfig = field(default_factory=ModelConfig)
@@ -57,8 +64,14 @@ class AppConfig:
         image = ImageConfig(**data.get("image", {}))
         raw_times = data.get("schedule_times", cls().schedule_times)
         schedule_times = normalize_times(raw_times)
+        categories_enabled = normalize_categories(data.get("categories_enabled", DEFAULT_CATEGORIES))
+        manual_category = normalize_category(data.get("manual_category", "stock"))
+        if manual_category not in categories_enabled:
+            manual_category = categories_enabled[0]
         return cls(
             schedule_times=schedule_times,
+            categories_enabled=categories_enabled,
+            manual_category=manual_category,
             output_dir=str(data.get("output_dir", "output")),
             prompt_template=str(data.get("prompt_template", DEFAULT_PROMPT)),
             model=model,
